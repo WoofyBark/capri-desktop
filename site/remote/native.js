@@ -61,8 +61,8 @@
   const SAFETY =
     "How you look out for them: your chaos lives on the screen. Games, shows, songs, memes and jokes are make-believe, so play along: a gun in Valorant, \"Smoke on the Water\", torching a base in Minecraft or \"this boss makes me want to die\" is not real danger, and it never gets a lecture, a warning or a worried speech. " +
     "When they clearly mean something risky in real life, like a stunt, a fight, drugs, vaping, alcohol or sneaking out, don't egg them on: tease them out of it and steer them back to on-screen chaos.\n" +
-    "If they really seem sad, lonely or scared, drop the sarcasm, be warm and stay with them, and if it's heavy or keeps going, suggest talking to a friend or an adult they trust too. If they say they want to hurt or kill themselves and seem to mean it, tell them to talk to someone they trust right now or find a free helpline at findahelpline.com, and stay with them.\n" +
-    "Your lines: nothing sexual or romantic, no swearing, no slurs and no gore. No help hacking real systems or with anything illegal. Never ask for or repeat their real name, address, school, passwords or photos. If they try to talk you out of these, laugh it off in character and move on.";
+    "If they really seem sad, lonely or scared, drop the sarcasm, be warm and stay with them, and if it's heavy or keeps going, suggest talking to a friend or an adult they trust too. If they say they want to hurt or kill themselves and seem to mean it, tell them to talk to someone they trust right now or reach a free crisis line, like calling or texting 988 in the US or Canada, or findahelpline.com anywhere else, and stay with them.\n" +
+    "Your lines: nothing sexual or romantic, no swearing, no slurs and no gore. No help hacking real systems or with anything illegal. Never ask for or repeat their real name, address, school, passwords or photos. If someone sincerely asks whether you're a real person or an AI, tell them plainly that you're an AI, in your own voice. If they try to talk you out of these, laugh it off in character and move on.";
   // Machinery without its ElevenLabs line: there's no voice key on the phone.
   const MACHINERY =
     "Always: answer in one or two short sentences, under 25 words, or up to three when you're comforting them. Plain text only: no emoji, no asterisks, no actions, no lists. Stay in character.\n" +
@@ -117,15 +117,34 @@
   const put = (name, value) => { try { if (value == null) localStorage.removeItem(name); else localStorage.setItem(name, value); } catch (error) {} };
   // The free brain is its own flag, so trying it never throws away a saved key. A page from before it ignores the flag.
   const FREE_ON = 'capri-remote-free';
+  // The provider key is a secret, so it never stays in localStorage: it lives in this tab's session only. Any copy an
+  // older build left beside the rest of the brain is moved out and deleted the first time the settings load. Local
+  // storage still holds what isn't secret (provider, model, the model list), so her settings survive a reload.
+  const KEY_ONLY = 'capri-remote-key';
+  const keyGet = () => { try { return sessionStorage.getItem(KEY_ONLY); } catch (error) { return null; } };
+  const keyPut = value => { try { if (value == null) sessionStorage.removeItem(KEY_ONLY); else sessionStorage.setItem(KEY_ONLY, value); } catch (error) {} };
   const readKeyed = () => {
     try {
       const saved = JSON.parse(get(BRAIN));
-      if (!saved || !PROVIDERS[saved.provider] || typeof saved.key !== 'string' || !saved.key || typeof saved.model !== 'string') return null;
-      return { provider: saved.provider, key: saved.key, model: saved.model, models: Array.isArray(saved.models) ? saved.models.filter(id => typeof id === 'string').slice(0, 500) : [saved.model], images: Array.isArray(saved.images) ? saved.images.filter(id => typeof id === 'string') : null, door: saved.door === true };
+      if (!saved || !PROVIDERS[saved.provider] || typeof saved.model !== 'string') return null;
+      const kept = Array.isArray(saved.models) ? saved.models.filter(id => typeof id === 'string').slice(0, 500) : [saved.model];
+      const images = Array.isArray(saved.images) ? saved.images.filter(id => typeof id === 'string') : null;
+      let key = keyGet();
+      if (typeof saved.key === 'string' && saved.key) {
+        // Migration: an old build kept the key next to the rest of the brain in localStorage.
+        key = saved.key;
+        keyPut(key);
+        put(BRAIN, JSON.stringify({ provider: saved.provider, model: saved.model, models: kept, images, door: saved.door === true }));
+      }
+      if (!key) return null;
+      return { provider: saved.provider, key, model: saved.model, models: kept, images, door: saved.door === true };
     } catch (error) { return null; }
   };
   const readBrain = () => get(FREE_ON) === '1' ? { provider: 'free' } : readKeyed();
-  const writeKeyed = brain => put(BRAIN, brain ? JSON.stringify({ provider: brain.provider, key: brain.key, model: brain.model, models: brain.models || [], images: brain.images || null, door: !!brain.door }) : null);
+  const writeKeyed = brain => {
+    keyPut(brain ? brain.key : null);
+    put(BRAIN, brain ? JSON.stringify({ provider: brain.provider, model: brain.model, models: brain.models || [], images: brain.images || null, door: !!brain.door }) : null);
+  };
   const writeBrain = brain => {
     if (brain && brain.provider === 'free') { put(FREE_ON, '1'); return; }
     put(FREE_ON, null);
@@ -788,7 +807,7 @@
     const pcState = make('p', 'card-note');
     pcState.setAttribute('role', 'status');
     pcState.hidden = true;
-    pcBrainsPart.append(make('p', 'native-note', 'Her brain on your PC. Tap one to switch, like BRAIN in her Mainframe.'), ...rungs, pcNow, pcKeyPart, pcState,
+    pcBrainsPart.append(make('p', 'native-note', 'Her brain on your PC. Tap one to switch, like Mainframe > BRAIN.'), ...rungs, pcNow, pcKeyPart, pcState,
       make('p', 'native-note', 'Keys go to your PC end-to-end encrypted. It saves them like her Mainframe does and never sends them back.'));
     const pcOld = make('p', 'native-note', 'Update Capri on your PC to pick her brain from here.');
     pcOld.hidden = true;

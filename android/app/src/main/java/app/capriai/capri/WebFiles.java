@@ -30,12 +30,20 @@ final class WebFiles {
         TYPES.put("woff2", "font/woff2");
         TYPES.put("woff", "font/woff");
         TYPES.put("wasm", "application/wasm");
+        TYPES.put("glb", "model/gltf-binary");
+        TYPES.put("mp4", "video/mp4");
+        TYPES.put("mp3", "audio/mpeg");
     }
 
     private final AssetManager assets;
 
     WebFiles(AssetManager assets) {
         this.assets = assets;
+    }
+
+    static boolean ourOrigin(Uri origin) {
+        return origin != null && "https".equals(origin.getScheme()) && HOST.equals(origin.getHost())
+                && (origin.getPort() == -1 || origin.getPort() == 443);
     }
 
     static boolean ours(Uri link) {
@@ -68,14 +76,25 @@ final class WebFiles {
             return null;
         }
         for (String part : path.split("/")) {
-            if (part.equals("..") || part.equals(".") || part.contains("\\")) {
+            if (part.equals("..") || part.equals(".") || part.contains("\\") || part.indexOf('\0') >= 0) {
                 return null;
             }
+        }
+        // A percent sign left after Uri decoded the path means someone double-encoded it: refuse rather than re-decode.
+        if (path.indexOf('%') >= 0) {
+            return null;
         }
         if (path.endsWith("/")) {
             path += "index.html";
         }
-        return "web" + path;
+        // The final name is what assets.open sees, so the traversal check is made on it, not only on the request.
+        String name = "web" + path;
+        for (String part : name.split("/")) {
+            if (part.equals("..") || part.equals(".")) {
+                return null;
+            }
+        }
+        return name;
     }
 
     static String typeOf(String name) {

@@ -33,7 +33,9 @@ namespace CapriDesktop
         internal const string PairFeature = "pair";
         private const int PongMs = 10000, ReadyMs = 10000, ConnectMs = 15000, FirstWaitMs = 1000, LastWaitMs = 60000, BusyWaitMs = 10000;
         private const int BatchMs = 100, TypingMs = 10000, AskMs = 180000, SeenMs = 600000, KeepMs = 600000, KeepCount = 64;
-        private const int PartChars = 4000, MaxFrame = 262144;
+        // Matches the relay's own MAX_PC_FRAME_BYTES default (65536): anything larger is refused there anyway, so a
+        // bigger limit here only let a phone push frames the relay would reject.
+        private const int PartChars = 4000, MaxFrame = 65536;
 
         // PROTOCOL.md 4.2: the exact heartbeat every 30 seconds. The tests shorten it to see several.
         internal int BeatMs = 30000;
@@ -682,6 +684,7 @@ namespace CapriDesktop
             if ((BrainAsked != null || BrainRequested != null) && !all.Contains(RemoteBrainKeys.Feature)) all.Add(RemoteBrainKeys.Feature);
             if (!all.Contains(PairFeature)) all.Add(PairFeature);
             if (!all.Contains(RemoteWake.Feature)) all.Add(RemoteWake.Feature);
+            if (MemoryBook.Ready && !all.Contains(MemoryBook.Feature)) all.Add(MemoryBook.Feature);
             return all.ToArray();
         }
 
@@ -2130,6 +2133,24 @@ namespace CapriDesktop
                 {
                     string device = phone.Device.Id;
                     System.Threading.ThreadPool.QueueUserWorkItem(delegate { Send(device, RemoteWake.Info(), null, false, null); });
+                    return;
+                }
+                case "memory.get":
+                case "memory.edit":
+                case "memory.forget":
+                case "memory.add":
+                case "memory.day":
+                case "memory.forget-day":
+                case "memory.wipe":
+                case "memory.undo":
+                {
+                    string device = phone.Device.Id;
+                    if (!MemoryBook.Ready)
+                    {
+                        Push(Outgoing.Message(phone, RemoteMessages.Error("not-allowed", RemoteMessages.IdOk(message.Text("id")) ? message.Text("id") : null)));
+                        return;
+                    }
+                    MemoryBook.Queue(delegate { foreach (string json in MemoryBook.Answer(message)) Send(device, json, null, false, null); });
                     return;
                 }
                 case "ping":
